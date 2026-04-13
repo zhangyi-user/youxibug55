@@ -195,10 +195,35 @@
         function createEnemy() {
             let x, y;
             let validPosition = false;
-            while (!validPosition) {
+            let attempts = 0;
+            while (!validPosition && attempts < 100) {
                 x = Math.floor(Math.random() * (GRID_SIZE - 2) + 1) * CELL_SIZE + CELL_SIZE / 2;
                 y = Math.floor(Math.random() * 5 + 1) * CELL_SIZE + CELL_SIZE / 2;
                 validPosition = !checkWallCollision(x, y, TANK_SIZE, TANK_SIZE);
+                
+                if (validPosition) {
+                    for (const enemy of enemies) {
+                        const halfW = TANK_SIZE / 2;
+                        if (x - halfW < enemy.x + enemy.width / 2 &&
+                            x + halfW > enemy.x - enemy.width / 2 &&
+                            y - halfW < enemy.y + enemy.height / 2 &&
+                            y + halfW > enemy.y - enemy.height / 2) {
+                            validPosition = false;
+                            break;
+                        }
+                    }
+                }
+                
+                if (validPosition && player) {
+                    const halfW = TANK_SIZE / 2;
+                    if (x - halfW < player.x + player.width / 2 &&
+                        x + halfW > player.x - player.width / 2 &&
+                        y - halfW < player.y + player.height / 2 &&
+                        y + halfW > player.y - player.height / 2) {
+                        validPosition = false;
+                    }
+                }
+                attempts++;
             }
             return {
                 x: x,
@@ -229,6 +254,35 @@
                             return true;
                         }
                     }
+                }
+            }
+            return false;
+        }
+
+        function checkTankCollision(x, y, width, height, excludeTank) {
+            const halfWidth = width / 2;
+            const halfHeight = height / 2;
+
+            if (player && player !== excludeTank) {
+                const playerHalfW = player.width / 2;
+                const playerHalfH = player.height / 2;
+                if (x - halfWidth < player.x + playerHalfW &&
+                    x + halfWidth > player.x - playerHalfW &&
+                    y - halfHeight < player.y + playerHalfH &&
+                    y + halfHeight > player.y - playerHalfH) {
+                    return true;
+                }
+            }
+
+            for (const enemy of enemies) {
+                if (enemy === excludeTank) continue;
+                const enemyHalfW = enemy.width / 2;
+                const enemyHalfH = enemy.height / 2;
+                if (x - halfWidth < enemy.x + enemyHalfW &&
+                    x + halfWidth > enemy.x - enemyHalfW &&
+                    y - halfHeight < enemy.y + enemyHalfH &&
+                    y + halfHeight > enemy.y - enemyHalfH) {
+                    return true;
                 }
             }
             return false;
@@ -382,6 +436,7 @@
                             projectiles.splice(i, 1);
                             playerLives--;
                             updateUI();
+                            updateLivesDisplay();
 
                             if (playerLives <= 0) {
                                 handlePlayerDeath();
@@ -437,16 +492,27 @@
                 player.direction = DIR_RIGHT;
             }
 
-            if (!checkWallCollision(newX, player.y, player.width, player.height)) {
+            if (!checkWallCollision(newX, player.y, player.width, player.height) &&
+                !checkTankCollision(newX, player.y, player.width, player.height, player)) {
                 player.x = newX;
             }
-            if (!checkWallCollision(player.x, newY, player.width, player.height)) {
+            if (!checkWallCollision(player.x, newY, player.width, player.height) &&
+                !checkTankCollision(player.x, newY, player.width, player.height, player)) {
                 player.y = newY;
             }
         }
 
         function moveEnemyTank(enemy) {
-            if (enemy.stuck) return;
+            if (enemy.stuck) {
+                enemy.stuckTimer++;
+                if (enemy.stuckTimer > 60) {
+                    enemy.stuck = false;
+                    enemy.stuckTimer = 0;
+                    const directions = [DIR_UP, DIR_RIGHT, DIR_DOWN, DIR_LEFT];
+                    enemy.direction = directions[Math.floor(Math.random() * 4)];
+                }
+                return;
+            }
 
             let newX = enemy.x;
             let newY = enemy.y;
@@ -468,7 +534,8 @@
                     break;
             }
 
-            if (checkWallCollision(newX, newY, enemy.width, enemy.height)) {
+            if (checkWallCollision(newX, newY, enemy.width, enemy.height) ||
+                checkTankCollision(newX, newY, enemy.width, enemy.height, enemy)) {
                 const checkTileX = enemy.direction === DIR_LEFT ? newX - enemy.width/2 : 
                                    enemy.direction === DIR_RIGHT ? newX + enemy.width/2 : enemy.x;
                 const checkTileY = enemy.direction === DIR_UP ? newY - enemy.height/2 : 
@@ -677,12 +744,13 @@
 
             if (e.code === 'Space') {
                 e.preventDefault();
-                if (player) {
+                if (player && playerShootCooldown <= 0) {
                     shoot(player);
+                    playerShootCooldown = 20;
                 }
             }
 
-            if (e.code === 'KeyR' && !isGameActive) {
+            if (e.code === 'KeyR') {
                 resetGame();
             }
         });
