@@ -198,7 +198,7 @@
             while (!validPosition) {
                 x = Math.floor(Math.random() * (GRID_SIZE - 2) + 1) * CELL_SIZE + CELL_SIZE / 2;
                 y = Math.floor(Math.random() * 5 + 1) * CELL_SIZE + CELL_SIZE / 2;
-                validPosition = !checkWallCollision(x, y, TANK_SIZE, TANK_SIZE);
+                validPosition = !checkWallCollision(x, y, TANK_SIZE, TANK_SIZE) && !checkTankCollision(x, y, null);
             }
             return {
                 x: x,
@@ -231,6 +231,27 @@
                     }
                 }
             }
+            return false;
+        }
+
+        function checkTankCollision(x, y, excludeTank) {
+            const halfWidth = TANK_SIZE / 2;
+            const halfHeight = TANK_SIZE / 2;
+            
+            if (player && player !== excludeTank) {
+                if (Math.abs(x - player.x) < halfWidth && Math.abs(y - player.y) < halfHeight) {
+                    return true;
+                }
+            }
+            
+            for (const enemy of enemies) {
+                if (enemy !== excludeTank) {
+                    if (Math.abs(x - enemy.x) < halfWidth && Math.abs(y - enemy.y) < halfHeight) {
+                        return true;
+                    }
+                }
+            }
+            
             return false;
         }
 
@@ -382,6 +403,7 @@
                             projectiles.splice(i, 1);
                             playerLives--;
                             updateUI();
+                            updateLivesDisplay();
 
                             if (playerLives <= 0) {
                                 handlePlayerDeath();
@@ -437,22 +459,20 @@
                 player.direction = DIR_RIGHT;
             }
 
-            if (!checkWallCollision(newX, player.y, player.width, player.height)) {
+            if (!checkWallCollision(newX, player.y, player.width, player.height) && 
+                !checkTankCollision(newX, player.y, player)) {
                 player.x = newX;
             }
-            if (!checkWallCollision(player.x, newY, player.width, player.height)) {
+            if (!checkWallCollision(player.x, newY, player.width, player.height) && 
+                !checkTankCollision(player.x, newY, player)) {
                 player.y = newY;
             }
         }
 
         function moveEnemyTank(enemy) {
-            if (enemy.stuck) return;
-
             let newX = enemy.x;
             let newY = enemy.y;
 
-            const isVerticalMove = (enemy.direction === DIR_UP || enemy.direction === DIR_DOWN);
-            
             switch (enemy.direction) {
                 case DIR_UP:
                     newY -= enemy.speed;
@@ -468,19 +488,8 @@
                     break;
             }
 
-            if (checkWallCollision(newX, newY, enemy.width, enemy.height)) {
-                const checkTileX = enemy.direction === DIR_LEFT ? newX - enemy.width/2 : 
-                                   enemy.direction === DIR_RIGHT ? newX + enemy.width/2 : enemy.x;
-                const checkTileY = enemy.direction === DIR_UP ? newY - enemy.height/2 : 
-                                   enemy.direction === DIR_DOWN ? newY + enemy.height/2 : enemy.y;
-                const hitTile = getTileAt(checkTileX, checkTileY);
-                
-                if (isVerticalMove && hitTile === TILE_STEEL && Math.random() < 0.3) {
-                    enemy.stuck = true;
-                    enemy.stuckTimer = 0;
-                    return;
-                }
-                
+            if (checkWallCollision(newX, newY, enemy.width, enemy.height) || 
+                checkTankCollision(newX, newY, enemy)) {
                 const directions = [DIR_UP, DIR_RIGHT, DIR_DOWN, DIR_LEFT];
                 enemy.direction = directions[Math.floor(Math.random() * 4)];
             } else {
@@ -677,12 +686,13 @@
 
             if (e.code === 'Space') {
                 e.preventDefault();
-                if (player) {
+                if (player && playerShootCooldown <= 0) {
                     shoot(player);
+                    playerShootCooldown = 15;
                 }
             }
 
-            if (e.code === 'KeyR' && !isGameActive) {
+            if (e.code === 'KeyR') {
                 resetGame();
             }
         });
